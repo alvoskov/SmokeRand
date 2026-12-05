@@ -1477,6 +1477,19 @@ static inline uint32_t mod3_update_tuple(GeneratorState *obj,
  *
  * At larger samples (about 2^30 values) it catches 32-bit LCGs with (even
  * with prime modulus and shr3 (xorshift32).
+ *
+ * References:
+ *
+ * 1. Good I.J. The serial test for sampling numbers and other tests for
+ *    randomness // Mathematical Proceedings of the Cambridge Philosophical
+ *    Society. 1953. V. 49 N 2. P. 276-284. doi:10.1017/S030500410002836X
+ * 2. Marsaglia G., Zaman A. Monkey tests for random number generators //
+ *    Computers & Mathematics with Applications. 1993. V. 26. N 9. P. 1-10.
+ *    doi:10.1016/0898-1221(93)90001-C.
+ * 3. Rukhin A. L. Testing randomness: a suite of statistical procedures
+ *    Theory Probab. Appl. 2000. V. 45. N 1. P. 111--132
+ *    doi:10.1137/S0040585X97978087
+ * 
  * @param opts  Test options (nvalues - sample size, number of values)
  */
 TestResults mod3_test(GeneratorState *obj, const Mod3Options *opts)
@@ -1496,14 +1509,35 @@ TestResults mod3_test(GeneratorState *obj, const Mod3Options *opts)
         Oi[tuple]++;
         tuple = mod3_update_tuple(obj, tuple, ntuples);
     }
-    double Ei = (double) opts->nvalues / (double) ntuples;
-    ans.x = 0.0;
+    const double Ei_9 = (double) opts->nvalues / (double) ntuples;
+    const double Ei_8 = (double) opts->nvalues / (double) (ntuples / 3);
+    const double Ei_7 = (double) opts->nvalues / (double) (ntuples / 9);
+    // (*,0,0)-0, (*,0,1)-1, (*,0,2)-2
+    // (*,1,0)-3, (*,1,1)-4, (*,1,2)-5
+    // (*,2,0)-6, (*,2,1)-7, (*,2,2)-8
+    double psi2_9 = 0.0, psi2_8 = 0.0, psi2_7 = 0.0;
     for (unsigned int i = 0; i < ntuples; i++) {
-        ans.x += calc_chi2emp_term(Oi[i], Ei);
+        psi2_9 += calc_chi2emp_term(Oi[i], Ei_9);
     }
+    for (unsigned int i = 0; i < ntuples; i += 3) {
+        unsigned long long Oi_8 = 0.0;
+        for (unsigned int j = 0; j < 3; j++) {
+            Oi_8 += Oi[i + j];
+        }
+        psi2_8 += calc_chi2emp_term(Oi_8, Ei_8);
+    }
+    for (unsigned int i = 0; i < ntuples; i += 9) {
+        unsigned long long Oi_7 = 0.0;
+        for (unsigned int j = 0; j < 9; j++) {
+            Oi_7 += Oi[i + j];
+        }
+        psi2_7 += calc_chi2emp_term(Oi_7, Ei_7);
+    }
+    const unsigned int df = 4*ntuples/9; // 1 - 2/3 + 1/9
+    ans.x = psi2_9 - 2.0*psi2_8 + psi2_7;
     free(Oi);
     ans.penalty = PENALTY_MOD3;
-    ans.x = sr_chi2_to_stdnorm_approx(ans.x, ntuples - 1);
+    ans.x = sr_chi2_to_stdnorm_approx(ans.x, df);
     ans.p = sr_stdnorm_pvalue(ans.x);
     ans.alpha = sr_stdnorm_cdf(ans.x);
     obj->intf->printf("  z = %g; p = %g\n", ans.x, ans.p);
