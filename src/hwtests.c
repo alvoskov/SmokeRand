@@ -118,6 +118,7 @@ typedef struct {
 typedef struct {
     HammingWeightsTuple *tuples;
     size_t len;
+    int reduced;
 } HammingTuplesTable;
 
 
@@ -128,6 +129,7 @@ void HammingTuplesTable_init(HammingTuplesTable *obj,
     const uint64_t code_mask = (1ull << code_nbits) - 1;
     obj->len = (size_t) (1ULL << code_nbits * tuple_size);
     obj->tuples = calloc(obj->len, sizeof(HammingWeightsTuple));
+    obj->reduced = 0;
     ASSERT_MALLOC_PTR(obj->tuples, "HammingTuplesTable_init");
     // Calculate probabilities of tuples
     // (idea is taken from PractRand)
@@ -141,6 +143,7 @@ void HammingTuplesTable_init(HammingTuplesTable *obj,
     }
 }
 
+
 size_t HammingWeightsTuple_reduce_table(HammingWeightsTuple *info, double Ei_min, size_t len)
 {
     // Calculate minimal probability for the bin
@@ -148,7 +151,7 @@ size_t HammingWeightsTuple_reduce_table(HammingWeightsTuple *info, double Ei_min
     for (size_t i = 0; i < len; i++) {
         count_total += info[i].count;
     }
-    double p_min = Ei_min / (double) count_total;
+    const double p_min = Ei_min / (double) count_total;
     // Bins reduction
     int reduced = 0;
     while (!reduced) {
@@ -181,20 +184,25 @@ size_t HammingWeightsTuple_reduce_table(HammingWeightsTuple *info, double Ei_min
     return len;
 }
 
+double HammingTuplesTable_calc_Ei_min(const HammingTuplesTable *obj)
+{
+    unsigned long long count_total = obj->tuples[0].count;
+    double p_min = obj->tuples[0].p;
+    for (size_t i = 1; i < obj->len; i++) {
+        count_total += obj->tuples[i].count;
+        if (obj->tuples[i].p < p_min) {
+            p_min = obj->tuples[i].p;
+        }
+    }
+    return p_min * (double) count_total;        
+}
+
 /**
- * @brief Calculates statistics for Hamming DC6 test using the filled table
- * of overlapping tuples frequencies. The g-test (refined chi-square test)
- * is used. Obtained random value is converted to the normal distribution
- * using asymptotic approximation from the `chi2_to_stdnorm_approx` function.
- * @details The original DC6 test from PractRand also used recalibration
- * procedure: correction of obtained \f$z_\mathrm{emp}\f$ using some
- * corrections based on percentile tables obtained by Monte-Carlo method using
- * CSPRNG. Experiments showed that increasing \f$E_{i,\mathrm{min}}\f$ from
- * 25 to 100 makes the output distribution much closer to standard normal.
- * It is still slightly biased: \f$\mu\approx-0.15\f$, \f$\sigma\approx 1.0\f$.
- * Q-Q plot shows that it is normal. And this bias was not taken into account.
+ * @brief Obtain results using the frequence table reduction, i.e.
+ * concatenation of bins. It uses some empirical renormalization based on
+ * constants obtained by Monte Carlo method.
  */
-TestResults HammingTuplesTable_get_results(HammingTuplesTable *obj)
+TestResults HammingTuplesTable_get_results_concat_bins(HammingTuplesTable *obj)
 {
     static const double NORM_STD = 1.3; // Empirical standard deviation
     // Concatenate low-populated bins
@@ -204,6 +212,7 @@ TestResults HammingTuplesTable_get_results(HammingTuplesTable *obj)
         obj->len = HammingWeightsTuple_reduce_table(obj->tuples, Ei_min, obj->len);
         Ei_min *= 2;
     } while (obj->len > nbins_max);
+    obj->reduced = 1;
     // chi2 test (with more accurate g-test statistics)
     // chi2emp = 2\sum_i O_i * ln(O_i / E_i)
     unsigned long long count_total = 0;
@@ -224,6 +233,82 @@ TestResults HammingTuplesTable_get_results(HammingTuplesTable *obj)
     ans.p = sr_stdnorm_pvalue(ans.x);
     ans.alpha = sr_stdnorm_cdf(ans.x);
     return ans;
+}
+
+/**
+ * @brief Obtain results without concatenation of bins.
+ * @details See the `mod3_test` documentation for more details and references
+ * about the used version of the chi-squared test.
+ *
+ * References:
+ *
+ * 1. Marsaglia G., Zaman A. Monkey tests for random number generators //
+ *    Computers & Mathematics with Applications. 1993. V. 26. N 9. P. 1-10.
+ *    doi:10.1016/0898-1221(93)90001-C.
+ * 2. Good I.J. The serial test for sampling numbers and other tests for
+ *    randomness // Mathematical Proceedings of the Cambridge Philosophical
+ *    Society. 1953. V. 49 N 2. P. 276-284. doi:10.1017/S030500410002836X
+ */
+TestResults HammingTuplesTable_get_results_all_bins(const HammingTuplesTable *obj)
+{
+    unsigned long long count_total = 0;
+    for (size_t i = 0; i < obj->len; i++) {
+        count_total += obj->tuples[i].count;
+    }
+    double psi2_9 = 0.0, psi2_8 = 0.0;
+    for (size_t i = 0; i < obj->len; i++) {
+        const double Ei = (double) count_total * obj->tuples[i].p;
+        psi2_9 += calc_chi2emp_term(obj->tuples[i].count, Ei);
+    }
+    for (size_t i = 0; i < obj->len; i += 4) {
+        unsigned long long Oi = 0;
+        double p_sum = 0.0;
+        for (size_t j = 0; j < 4; j++) {
+            p_sum += obj->tuples[i + j].p;
+            Oi += obj->tuples[i + j].count;
+        }
+        const double Ei = (double) count_total * p_sum;
+        psi2_8 += calc_chi2emp_term(Oi, Ei);
+    }
+    TestResults ans = TestResults_create("hamming_ot");
+    ans.penalty = PENALTY_HAMMING_OT;
+    ans.x = sr_chi2_to_stdnorm(psi2_9 - psi2_8, (unsigned long) (3*obj->len / 4));
+    ans.p = sr_stdnorm_pvalue(ans.x);
+    ans.alpha = sr_stdnorm_cdf(ans.x);
+    return ans;
+}
+
+
+void HammingTuplesTable_print_reduced_info(const HammingTuplesTable *obj, const CallerAPI *intf)
+{
+    if (obj->reduced) {
+        intf->printf("   Number of bins after reduction: %llu\n",
+            (unsigned long long) obj->len);
+    } else {
+        intf->printf("   No bins reduction was performed\n");
+    }
+}
+
+/**
+ * @brief Calculates statistics for Hamming DC6 test using the filled table
+ * of overlapping tuples frequencies. The g-test (refined chi-square test)
+ * is used. Obtained random value is converted to the normal distribution
+ * using asymptotic approximation from the `chi2_to_stdnorm` function.
+ * @details Two modes are implemented here:
+ *
+ * - If the sample is large enough then the classical statitic for the
+ *   the monkey test is used.
+ * - If the sample is small - then concatenation of bins is required and
+ *   the final statistic is calibrated by means of some reference generator
+ *   (stream cipher) by means of Monte Carlo method.
+ */
+TestResults HammingTuplesTable_get_results(HammingTuplesTable *obj)
+{
+    if (HammingTuplesTable_calc_Ei_min(obj) < 5.0) {
+        return HammingTuplesTable_get_results_concat_bins(obj);
+    } else {
+        return HammingTuplesTable_get_results_all_bins(obj);
+    }
 }
 
 void HammingTuplesTable_destruct(HammingTuplesTable *obj)
@@ -315,9 +400,12 @@ static const uint8_t *hamming_ot_fill_hw_tables(GeneratorState *obj,
     unsigned int nweights = 0;
     const uint8_t *hw = NULL;
     if (opts->mode != HAMMING_OT_VALUES) {
-        // 2-bit codes for Hamming weights (taken from PractRand)
+        // 2-bit codes for Hamming weights 
         //                                   0  1  2  3  4  5  6  7  8
-        static const uint8_t hw_to_code[] = {0, 0, 1, 1, 2, 2, 3, 3, 0};
+        // The original codes from PractRand
+        //static const uint8_t hw_to_code[]={0, 0, 1, 1, 2, 2, 3, 3, 0};
+        // Our custom code (needed to get rid of Monte Carlo method calibration)
+        static const uint8_t hw_to_code[] = {0, 0, 0, 1, 2, 1, 3, 3, 3};
         hw = hw_to_code;
         nweights = 9;
         // binopdf(0:8,8,0.5) * 256:          1  8 28 56 70 56 28  8  1
@@ -503,8 +591,7 @@ TestResults hamming_ot_test(GeneratorState *obj, const HammingOtOptions *opts)
     if (opts->mode == HAMMING_OT_BYTES_LOW1) {
         res.penalty = PENALTY_HAMMING_LOW1;
     }
-    obj->intf->printf("   Number of bins after reduction: %llu\n",
-        (unsigned long long) table.len);
+    HammingTuplesTable_print_reduced_info(&table, obj->intf);
     obj->intf->printf("  zemp = %g, p = %g\n", res.x, res.p);
     obj->intf->printf("\n");
     HammingTuplesTable_destruct(&table);
@@ -629,8 +716,7 @@ TestResults hamming_ot_long_test(GeneratorState *obj, const HammingOtLongOptions
     obj->intf->printf("   Number of tuples types: %llu\n",
         (unsigned long long) table.len);
     TestResults res = HammingTuplesTable_get_results(&table);
-    obj->intf->printf("   Number of bins after reduction: %llu\n",
-        (unsigned long long) table.len);
+    HammingTuplesTable_print_reduced_info(&table, obj->intf);
     obj->intf->printf("  zemp = %g, p = %g\n", res.x, res.p);
     obj->intf->printf("\n");
     HammingTuplesTable_destruct(&table);

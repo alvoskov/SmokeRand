@@ -322,6 +322,8 @@ bytes. SmokeRand `hamming_ot` tests also can process longer 128-bit, 256-bit
 and 512-bit chunks that are especially useful for detection of RANROT and
 additive/subtractive lagged Fibonacci generators.
 
+Calibration for tests with bins concatenation:
+
  Chunk size, bits | nvalues       | nsamples  | mu    | sigma | lilliefors
 ------------------|---------------|-----------|-------|-------|------------
  8                | 10^7  / 10M   | 1'000'000 | 0.038 | 1.396 | -

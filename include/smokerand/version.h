@@ -15,7 +15,7 @@
 /**
  * @brief SmokeRand version number (set manually)
  */
-#define SMOKERAND_VERSION "0.53"
+#define SMOKERAND_VERSION "0.54"
 
 //////////////////////////////////
 ///// Compiler autodetection /////

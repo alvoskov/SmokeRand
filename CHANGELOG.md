@@ -13,10 +13,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - `apps/calibrate_mod3.c` program that allows to check the mean value and
   standard deviations of the output statistic of the `mod3` test.
 
+### Changed
+
+- `hamming_ot` tests are now using more accurate formula for "monkey test"
+  part, they don't need Monte Carlo calibration for large samples now.
+  The samples for `hamming_ot_values` in the `brief` battery are now made
+  larger.
+- `hamming_ot` test: weights conversion table for 8-bit values is changed
+  from PractRand to the custom one. It allows to get rid of Monte Carlo
+  calibration. It became more sensitive to `swbw`, sensitivity to
+  `xorshift32` and `xorshift64` is comparable to the old one.
+
 ### Bugfix
 
 - Refinement of statistics for the `mod3` test.
 - man page: updated birthday spacings test options in the `.cfg` file example.
+- `hamming_distr` sample size in `brief` battery increased to prevent NAN
+  values fo the lowest bit processing part.
+
 
 ## [0.53] 2026-11-25
 

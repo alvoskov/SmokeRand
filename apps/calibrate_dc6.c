@@ -145,7 +145,7 @@ HwTestInfo get_test_info(const char *name)
 {                                   
     HwTestInfo out = {NULL, NULL};
     if (!strcmp(name, "w8_10m")) {  // 10^7 bytes
-        static HammingOtOptions opts = {.mode = HAMMING_OT_BYTES, .nbytes = 10000000};        
+        static HammingOtOptions opts = {.mode = HAMMING_OT_BYTES, .nbytes = 10000000};
         out.test_func = hamming_ot_test_wrap; out.opts = &opts;        
     } else if (!strcmp(name, "w8_100m")) { // 10^8 bytes
         static HammingOtOptions opts = {.mode = HAMMING_OT_BYTES, .nbytes = 100000000};

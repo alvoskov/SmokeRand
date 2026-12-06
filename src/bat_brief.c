@@ -57,16 +57,16 @@ BatteryExitCode battery_brief(const GeneratorInfo *gen, const CallerAPI *intf,
 
     // Hamming weights distribution (histogram) test
     static const HammingDistrOptions
-        hw_distr = {.nvalues = 1ull << 28, .nlevels = 10};
+        hw_distr = {.nvalues = 1ull << 29, .nlevels = 10};
 
     // Hamming weights based tests
     static const HammingOtOptions
-        hw_ot_values = {.mode = HAMMING_OT_VALUES,     .nbytes = 1ull << 28},
+        hw_ot_values = {.mode = HAMMING_OT_VALUES,     .nbytes = 1ull << 29},
         hw_ot_low1   = {.mode = HAMMING_OT_BYTES_LOW1, .nbytes = 1ull << 30};
 
     // Hamming weights based "long" tests
     static const HammingOtLongOptions
-        hw_ot_long128 = {.nvalues = 1ull << 28, .wordsize = HAMMING_OT_W128};
+        hw_ot_long128 = {.nvalues = 1ull << 29, .wordsize = HAMMING_OT_W128};
 
     // Linear complexity tests
     static const LinearCompOptions

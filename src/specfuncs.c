@@ -468,7 +468,7 @@ double sr_chi2_to_stdnorm_approx(double x, unsigned long f)
  * @brief Transforms a chi2-distributed variable to the normally distributed
  * value (standard normal distribution).
  * @details Uses exact formula with p-values whenever possible, calls
- * an aymptotic approximations when required, mainly with |z| is too large.
+ * an asymptotic approximations when required, mainly with |z| is too large.
  */
 double sr_chi2_to_stdnorm(double x, unsigned long f)
 {

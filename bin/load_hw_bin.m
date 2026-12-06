@@ -1,6 +1,7 @@
 function load_hw_bin(filename)
 fp = fopen(filename, 'rb');
 x = fread(fp, Inf, 'float64');
+x = x(1:numel(x)/2);
 fclose(fp);
 qqplot(x);
 x_mean = mean(x);
