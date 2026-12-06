@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - `mod3` test: the `tuple_size` parameter was added, in earlier SmokeRand
   versions it was just fixed to 9.
+- `tf0mwc32` and `tf0mwc64` combined generators that are easy to memorize.
 - `apps/calibrate_mod3.c` program that allows to check the mean value and
   standard deviations of the output statistic of the `mod3` test.
 
