@@ -100,7 +100,7 @@ BatteryExitCode battery_default(const GeneratorInfo *gen, const CallerAPI *intf,
         maxoft_32d = {.t = 32, .ntuples = 20000000, .nbins = 100000};
 
     // mod3 test
-    static const Mod3Options mod3 = {.nvalues = 1ull << 28};
+    static const Mod3Options mod3 = {.nvalues = 1ull << 28, .tuple_size = 9u};
 
     static const TestDescription tests[] = {
         {"monobit_freq",         monobit_freq_test_wrap, &monobit},

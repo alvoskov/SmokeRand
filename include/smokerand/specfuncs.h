@@ -34,6 +34,7 @@ double sr_t_cdf(double x, unsigned long f);
 double sr_t_pvalue(double x, unsigned long f);
 double sr_chi2_cdf(double x, unsigned long f);
 double sr_chi2_pvalue(double x, unsigned long f);
+double sr_chi2_to_stdnorm(double x, unsigned long f);
 double sr_chi2_to_stdnorm_approx(double x, unsigned long f);
 double sr_linearcomp_Tcdf(double k);
 double sr_linearcomp_Tccdf(double k);

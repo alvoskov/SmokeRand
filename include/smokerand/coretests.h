@@ -86,10 +86,12 @@ typedef struct {
 
 /**
  * @brief Options for mod3 test.
- * @details It is recommended to use samples with at least 2^27 values.
+ * @details It is recommended to use samples with at least 2^27 values
+ * and set the tuple_size value to 9.
  */
 typedef struct {
     unsigned long long nvalues; ///< Number of values (sample size)
+    unsigned int tuple_size; ///< Number of elements in the tuple.
 } Mod3Options;
 
 /**

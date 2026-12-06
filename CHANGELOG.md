@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [0.54] 2026-12-??
 
+### Added
+
+- `mod3` test: the `tuple_size` parameter was added, in earlier SmokeRand
+  versions it was just fixed to 9.
+- `apps/calibrate_mod3.c` program that allows to check the mean value and
+  standard deviations of the output statistic of the `mod3` test.
+
 ### Bugfix
 
 - Refinement of statistics for the `mod3` test.
+- man page: updated birthday spacings test options in the `.cfg` file example.
 
 ## [0.53] 2026-11-25
 

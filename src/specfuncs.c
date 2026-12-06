@@ -465,6 +465,23 @@ double sr_chi2_to_stdnorm_approx(double x, unsigned long f)
 }
 
 /**
+ * @brief Transforms a chi2-distributed variable to the normally distributed
+ * value (standard normal distribution).
+ * @details Uses exact formula with p-values whenever possible, calls
+ * an aymptotic approximations when required, mainly with |z| is too large.
+ */
+double sr_chi2_to_stdnorm(double x, unsigned long f)
+{
+    const double p = sr_chi2_pvalue(x, f);
+    const double alpha = sr_chi2_cdf(x, f);
+    if (p < 16*DBL_MIN || alpha < 16*DBL_MIN) {
+        return sr_chi2_to_stdnorm_approx(x, f);
+    } else {
+        return (p < 0.5) ? -sr_stdnorm_inv(p) : sr_stdnorm_inv(alpha);
+    }
+}
+
+/**
  * @brief Implementation of chi-square distribution c.d.f.
  * @details It is based on regularized incomplete gamma function. For very
  * large numbers of degrees of freedom asymptotic approximation from

@@ -1355,9 +1355,9 @@ TestResults maxoft_test(GeneratorState *obj, const MaxOfTOptions *opts)
     return ans;
 }
 
-///////////////////////
-///// Other tests /////
-///////////////////////
+/////////////////////////////
+///// SumCollector test /////
+/////////////////////////////
 
 
 static void sumcollector_calc_p(double *p, unsigned int g, unsigned int nmax)
@@ -1460,12 +1460,82 @@ TestResults sumcollector_test(GeneratorState *obj, const SumCollectorOptions *op
     return ans;
 }
 
+/////////////////////
+///// mod3 test /////
+/////////////////////
 
 static inline uint32_t mod3_update_tuple(GeneratorState *obj,
     uint32_t tuple, unsigned int ntuples)
 {
     const uint32_t d = (uint32_t) (obj->gi->get_bits(obj->state) % 3u);
     return (tuple * 3u + d) % ntuples;
+}
+
+/**
+ * @brief Calculate \f$ \Psi^2_9 \f$, the ordinary chi-squared statistics
+ * for the obtained tuples (without taking into account their dependence)
+ */
+static double mod3_calc_psi2_9(const unsigned long long *Oi,
+    unsigned int ntuples, unsigned long long nvalues)
+{
+    const double Ei_9 = (double) nvalues / (double) ntuples;
+    double psi2_9 = 0.0;
+    for (unsigned int i = 0; i < ntuples; i++) {
+        psi2_9 += calc_chi2emp_term(Oi[i], Ei_9);
+    }
+    return psi2_9;
+}
+
+/**
+ * @brief Calculate \f$ \Psi^2_8 \f$, the ordinary chi-squared statistics
+ * for the obtained tuples but by considering the `(*,0)`, `(*,1)`, `(*,2)`
+ * and `(*,3)` tuples as one tuple. It is equivalent to computation of
+ * the chi-squared statistics for tuples with 8 elements.
+ */
+static double mod3_calc_psi2_8(const unsigned long long *Oi,
+    unsigned int ntuples, unsigned long long nvalues)
+{
+    const double Ei_8 = (double) nvalues / (double) (ntuples / 3);
+    double psi2_8 = 0.0;
+    for (unsigned int i = 0; i < ntuples; i += 3) {
+        unsigned long long Oi_8 = 0.0;
+        for (unsigned int j = 0; j < 3; j++) {
+            Oi_8 += Oi[i + j];
+        }
+        psi2_8 += calc_chi2emp_term(Oi_8, Ei_8);
+    }
+    return psi2_8;
+}
+
+/**
+ * @brief Calculate \f$ \Psi^2_8 \f$, the ordinary chi-squared statistics
+ * for the obtained tuples but by considering the `(*,a,b)` tuples as one
+ * tuple; `a=0,1,2,3` and `b=0,1,2,3`. It is equivalent to computation of
+ * the chi-squared statistics for tuples with 7 elements.
+ */
+static double mod3_calc_psi2_7(const unsigned long long *Oi,
+    unsigned int ntuples, unsigned long long nvalues)
+{
+    const double Ei_7 = (double) nvalues / (double) (ntuples / 9);
+    double psi2_7 = 0.0;
+    for (unsigned int i = 0; i < ntuples; i += 9) {
+        unsigned long long Oi_7 = 0.0;
+        for (unsigned int j = 0; j < 9; j++) {
+            Oi_7 += Oi[i + j];
+        }
+        psi2_7 += calc_chi2emp_term(Oi_7, Ei_7);
+    }
+    return psi2_7;
+}
+
+
+static unsigned int mod3_get_ntuples(unsigned int tuple_size)
+{
+    unsigned int ntuples = 1;
+    for (unsigned int i = 0; i < tuple_size; i++) {
+        ntuples *= 3;
+    }
+    return ntuples;
 }
 
 /**
@@ -1478,66 +1548,79 @@ static inline uint32_t mod3_update_tuple(GeneratorState *obj,
  * At larger samples (about 2^30 values) it catches 32-bit LCGs with (even
  * with prime modulus and shr3 (xorshift32).
  *
+ * This test is a modification of Marsaglia's monkey test and uses overlapping
+ * tuples, so refinements of the chi-square test described in [1-3] are required.
+ * Useful patterns (tuples templates) to calculate them from one Oi table:
+ *
+ *     (*,0,0)-0, (*,0,1)-1, (*,0,2)-2
+ *     (*,1,0)-3, (*,1,1)-4, (*,1,2)-5
+ *     (*,2,0)-6, (*,2,1)-7, (*,2,2)-8
+ *
+ * Note: the \f$ \Delta^2\Psi^2_9 \f$ statistics becomes insensitive to the flaws
+ * of `ara32` and `ara64` generators. Use the \f$ \Delta\Psi^2_9 \f$ statistics
+ * instead!
+ *
  * References:
  *
- * 1. Good I.J. The serial test for sampling numbers and other tests for
- *    randomness // Mathematical Proceedings of the Cambridge Philosophical
- *    Society. 1953. V. 49 N 2. P. 276-284. doi:10.1017/S030500410002836X
- * 2. Marsaglia G., Zaman A. Monkey tests for random number generators //
+ * 1. Marsaglia G., Zaman A. Monkey tests for random number generators //
  *    Computers & Mathematics with Applications. 1993. V. 26. N 9. P. 1-10.
  *    doi:10.1016/0898-1221(93)90001-C.
+ * 2. Good I.J. The serial test for sampling numbers and other tests for
+ *    randomness // Mathematical Proceedings of the Cambridge Philosophical
+ *    Society. 1953. V. 49 N 2. P. 276-284. doi:10.1017/S030500410002836X
  * 3. Rukhin A. L. Testing randomness: a suite of statistical procedures
- *    Theory Probab. Appl. 2000. V. 45. N 1. P. 111--132
+ *    Theory Probab. Appl. 2000. V. 45. N 1. P. 111-132
  *    doi:10.1137/S0040585X97978087
+ * 4. https://sourceforge.net/p/pracrand/discussion/366935/thread/78c0a9aad2/
  * 
  * @param opts  Test options (nvalues - sample size, number of values)
  */
 TestResults mod3_test(GeneratorState *obj, const Mod3Options *opts)
 {
     TestResults ans = TestResults_create("mod3");
-    const unsigned int ntuples = 19683; // 3^9
+    ans.penalty = PENALTY_MOD3;
+    if (opts->tuple_size < 2 || opts->tuple_size > 24) {
+        obj->intf->printf("mod3 test: invalid tuple size\n");
+        return ans;
+    }
+    const unsigned int ntuples = mod3_get_ntuples(opts->tuple_size);
+    if (opts->nvalues < 64*ntuples) {
+        obj->intf->printf("mod3 test: sample size is too small\n");
+        return ans;
+    }
     unsigned long long *Oi = calloc(ntuples, sizeof(unsigned long long));
     ASSERT_MALLOC_PTR(Oi, "mod3_test")
     uint32_t tuple = 0;
     obj->intf->printf("mod3 test\n");
     obj->intf->printf("  Sample size: %llu (2^%.2f) values\n",
         opts->nvalues, sr_log2((double) opts->nvalues));
-    for (int i = 0; i < 9; i++) {
+    obj->intf->printf("  tuple_size = %u; ntuples = %u\n",
+        opts->tuple_size, ntuples);
+    for (unsigned int i = 0; i < opts->tuple_size; i++) {
         tuple = mod3_update_tuple(obj, tuple, ntuples);
     }
     for (unsigned long long i = 0; i < opts->nvalues; i++) {
         Oi[tuple]++;
         tuple = mod3_update_tuple(obj, tuple, ntuples);
     }
-    const double Ei_9 = (double) opts->nvalues / (double) ntuples;
-    const double Ei_8 = (double) opts->nvalues / (double) (ntuples / 3);
-    const double Ei_7 = (double) opts->nvalues / (double) (ntuples / 9);
-    // (*,0,0)-0, (*,0,1)-1, (*,0,2)-2
-    // (*,1,0)-3, (*,1,1)-4, (*,1,2)-5
-    // (*,2,0)-6, (*,2,1)-7, (*,2,2)-8
-    double psi2_9 = 0.0, psi2_8 = 0.0, psi2_7 = 0.0;
-    for (unsigned int i = 0; i < ntuples; i++) {
-        psi2_9 += calc_chi2emp_term(Oi[i], Ei_9);
-    }
-    for (unsigned int i = 0; i < ntuples; i += 3) {
-        unsigned long long Oi_8 = 0.0;
-        for (unsigned int j = 0; j < 3; j++) {
-            Oi_8 += Oi[i + j];
-        }
-        psi2_8 += calc_chi2emp_term(Oi_8, Ei_8);
-    }
-    for (unsigned int i = 0; i < ntuples; i += 9) {
-        unsigned long long Oi_7 = 0.0;
-        for (unsigned int j = 0; j < 9; j++) {
-            Oi_7 += Oi[i + j];
-        }
-        psi2_7 += calc_chi2emp_term(Oi_7, Ei_7);
-    }
-    const unsigned int df = 4*ntuples/9; // 1 - 2/3 + 1/9
-    ans.x = psi2_9 - 2.0*psi2_8 + psi2_7;
+    const double psi2_9 = mod3_calc_psi2_9(Oi, ntuples, opts->nvalues);
+    const double psi2_8 = mod3_calc_psi2_8(Oi, ntuples, opts->nvalues);
+    const double psi2_7 = mod3_calc_psi2_7(Oi, ntuples, opts->nvalues);
     free(Oi);
-    ans.penalty = PENALTY_MOD3;
-    ans.x = sr_chi2_to_stdnorm_approx(ans.x, df);
+    // Calculate and show all possible statistics
+    const double psi2_9_zstd = sr_chi2_to_stdnorm(psi2_9, ntuples - 1);
+    const double dpsi2_9 = psi2_9 - psi2_8;
+    const double dpsi2_9_zstd = sr_chi2_to_stdnorm(dpsi2_9, 2*ntuples/3);
+    const double d2psi2_9 = psi2_9 - 2.0*psi2_8 + psi2_7;
+    const double d2psi2_9_zstd = sr_chi2_to_stdnorm(d2psi2_9, 4*ntuples/9); // 1-2/3+1/9;
+    obj->intf->printf("  psi^2_%u    = %g; z = %g\n",
+        opts->tuple_size,     psi2_9, psi2_9_zstd);
+    obj->intf->printf("  Dpsi^2_%u   = %g; z = %g\n",
+        opts->tuple_size - 1, dpsi2_9, dpsi2_9_zstd);
+    obj->intf->printf("  D^2psi^2_%u = %g; z = %g\n",
+        opts->tuple_size - 2, d2psi2_9, d2psi2_9_zstd);
+    // Calculate the output statistics
+    ans.x = dpsi2_9_zstd;
     ans.p = sr_stdnorm_pvalue(ans.x);
     ans.alpha = sr_stdnorm_cdf(ans.x);
     obj->intf->printf("  z = %g; p = %g\n", ans.x, ans.p);

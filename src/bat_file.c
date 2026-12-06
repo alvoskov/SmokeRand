@@ -618,9 +618,11 @@ static int parse_maxoft(TestDescription *out, const TestInfo *obj, char *errmsg)
 static int parse_mod3(TestDescription *out, const TestInfo *obj, char *errmsg)
 {
     GET_LIMITED_INTVALUE(nvalues, 100000, 1ll << 50ll)
+    GET_LIMITED_INTVALUE(tuple_size, 2, 16)
     Mod3Options *opts = calloc(1, sizeof(Mod3Options));
     ASSERT_MALLOC_PTR(opts, "parse_mod3")
     opts->nvalues = (unsigned long long) nvalues;
+    opts->tuple_size = (unsigned int) tuple_size;
     out->name = obj->testname;
     out->run = mod3_test_wrap;
     out->udata = opts;

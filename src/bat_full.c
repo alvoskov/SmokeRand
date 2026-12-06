@@ -130,7 +130,7 @@ BatteryExitCode battery_full(const GeneratorInfo *gen, const CallerAPI *intf,
         maxoft_32d = {.t = 32, .ntuples = 50000000, .nbins = 100000};
 
     // mod3 test
-    static const Mod3Options mod3 = {.nvalues = 1ull << 30};
+    static const Mod3Options mod3 = {.nvalues = 1ull << 30, .tuple_size = 9u};
 
     // SumCollector test
     static const SumCollectorOptions sumcoll = {.nvalues = 20000000000};
